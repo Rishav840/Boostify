@@ -21,7 +21,7 @@
     "test": "vitest run",
     "typegen": "react-router typegen && npm run typegen --workspace bundle-discount",
     "pretest": "npm run typegen --workspace bundle-discount",
-    "prelint": "node scripts/sync-bar-css.mjs"
+    "prelint": "node scripts/sync-bar-css.mjs && npm run typegen --workspace bundle-discount"
   },
   "type": "module",
   "engines": {
