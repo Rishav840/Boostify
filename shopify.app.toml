@@ -2,7 +2,7 @@
 
 client_id = "fe7d8db65538c6a7aa598e4a0dae166f"
 name = "boostify"
-application_url = "https://example.com"
+application_url = "https://boostify-2gfj.onrender.com"
 embedded = true
 
 [access_scopes]
@@ -30,7 +30,9 @@ api_version = "2026-07"
   compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
 
 [auth]
-redirect_urls = [ "https://example.com/api/auth" ]
+redirect_urls = [ "https://boostify-2gfj.onrender.com/auth/callback" ]
 
 [build]
-automatically_update_urls_on_dev = true
+# Production config: never let "shopify app dev" point the live app at a temporary tunnel.
+# Develop with a separate dev app (shopify.app.dev.toml) instead.
+automatically_update_urls_on_dev = false
