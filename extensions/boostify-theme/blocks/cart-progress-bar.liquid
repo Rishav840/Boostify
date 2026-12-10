@@ -10,7 +10,7 @@
   >{{ cfg | json | replace: '<', '\u003c' }}</script>
   {{ 'cart-progress.css' | asset_url | stylesheet_tag }}
   <script src="{{ 'cart-progress.js' | asset_url }}" defer></script>
-{%- else -%}
+{%- elsif request.design_mode -%}
   <div {{ block.shopify_attributes }} style="padding:12px;text-align:center;font-size:14px;">
     Turn on the Cart Progress Bar in the Boostify app first.
   </div>

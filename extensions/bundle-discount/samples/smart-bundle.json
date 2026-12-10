@@ -1,0 +1,18 @@
+{
+  "cart": {
+    "lines": [
+      { "id": "gid://shopify/CartLine/1", "quantity": 1, "bundle": { "value": "smart:k3x9" }, "merchandise": { "product": { "id": "gid://shopify/Product/201" } } },
+      { "id": "gid://shopify/CartLine/2", "quantity": 1, "bundle": { "value": "smart:k3x9" }, "merchandise": { "product": { "id": "gid://shopify/Product/202" } } },
+      { "id": "gid://shopify/CartLine/3", "quantity": 1, "bundle": { "value": "smart:k3x9" }, "merchandise": { "product": { "id": "gid://shopify/Product/203" } } },
+      { "id": "gid://shopify/CartLine/4", "quantity": 1, "bundle": null, "merchandise": { "product": { "id": "gid://shopify/Product/999" } } }
+    ]
+  },
+  "discount": {
+    "discountClasses": ["PRODUCT"],
+    "bundles": { "jsonValue": [] },
+    "bundles2": { "jsonValue": [] },
+    "bundles3": { "jsonValue": [] },
+    "bundles4": { "jsonValue": [] },
+    "smart": { "jsonValue": { "p": 10, "t": "Bundle discount", "m": 3 } }
+  }
+}

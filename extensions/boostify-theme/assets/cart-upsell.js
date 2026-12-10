@@ -20,13 +20,16 @@
   }
 
   // ---------- config ----------
-  var cfg = null, moneyFormat = '{{amount}}', shopperCurrency = null;
+  var cfg = null, moneyFormat = '{{amount}}', shopperCurrency = null, startCount = NaN;
   function readConfig() {
     var node = document.querySelector('script[data-boostify-up]');
     if (!node) return false;
     try { cfg = JSON.parse(node.textContent); } catch (e) { cfg = null; }
     if (!cfg || !cfg.enabled) { cfg = null; return false; }
     moneyFormat = node.getAttribute('data-money-format') || '{{amount}}';
+    // Items in the cart when the page was rendered (missing on older theme markup)
+    var c = node.getAttribute('data-count');
+    startCount = c === null || c === '' ? NaN : Number(c);
     var active = window.Shopify && window.Shopify.currency && window.Shopify.currency.active;
     var own = node.getAttribute('data-shop-currency');
     shopperCurrency = active && own && active !== own ? active : null;
@@ -45,12 +48,15 @@
       var w = v[0].replace(/\B(?=(\d{3})+(?!\d))/g, thousands);
       return v[1] ? w + decimal + v[1] : w;
     }
-    return moneyFormat.replace(/\{\{\s*(\w+)\s*\}\}/, function (_, name) {
+    // Shown as plain text, so drop any HTML the store's money format carries
+    return moneyFormat.replace(/<[^>]*>/g, '').replace(/\{\{\s*(\w+)\s*\}\}/, function (_, name) {
       switch (name) {
         case 'amount_no_decimals': return n(Math.round(cents / 100) * 100, 0, ',', '.');
         case 'amount_with_comma_separator': return n(cents, 2, '.', ',');
         case 'amount_no_decimals_with_comma_separator': return n(Math.round(cents / 100) * 100, 0, '.', ',');
         case 'amount_with_apostrophe_separator': return n(cents, 2, "'", '.');
+        case 'amount_with_space_separator': return n(cents, 2, ' ', ',');
+        case 'amount_no_decimals_with_space_separator': return n(Math.round(cents / 100) * 100, 0, ' ', ',');
         default: return n(cents, 2, ',', '.');
       }
     });
@@ -201,9 +207,19 @@
     return c;
   }
 
+  // Cards whose "Added" state is over (the cart refreshed) can be added again
+  function resetAdded(inst) {
+    Array.prototype.forEach.call(inst.root.querySelectorAll('.boostify-up__add[data-added]'), function (b) {
+      b.removeAttribute('data-added');
+      b.textContent = cfg.buttonText || '+Add';
+      b.disabled = false;
+    });
+  }
+
   function paint(inst) {
-    var key = state.items.map(function (i) { return i.variant.id; }).join(',');
-    if (key === inst.key && inst.root.childNodes.length) return;
+    var key = state.count > 0 ? state.items.map(function (i) { return i.variant.id; }).join(',') : '';
+    // Same products as already shown: keep the cards
+    if (key === inst.key && inst.root.childNodes.length) { resetAdded(inst); return; }
     inst.key = key;
     var root = inst.root;
     root.textContent = '';
@@ -291,6 +307,7 @@
           return;
         }
         btn.textContent = cfg.addedText || 'Added';
+        btn.setAttribute('data-added', '1');
         document.dispatchEvent(new CustomEvent('boostify:cart-add', { detail: res.d }));
         refreshThemeCart(drawer, res.d);
       })
@@ -335,7 +352,7 @@
 
   function paintAll() {
     instances = instances.filter(function (i) { return document.body.contains(i.wrap); });
-    instances.forEach(function (i) { i.key = null; paint(i); });
+    instances.forEach(paint);
   }
 
   var timer = null, seq = 0;
@@ -346,9 +363,11 @@
       fetch(ROOT + 'cart.js', { headers: { Accept: 'application/json' }, cache: 'no-store' })
         .then(function (r) { return r.json(); })
         .then(function (cart) {
-          return choose(cart).then(function (items) {
+          var count = num(cart.item_count, 0);
+          // Nothing is shown for an empty cart, so nothing to look up
+          return (count > 0 ? choose(cart) : Promise.resolve([])).then(function (items) {
             if (mine !== seq) return; // a newer refresh is on its way
-            state.count = num(cart.item_count, 0);
+            state.count = count;
             state.items = items;
             ensurePlaced();
             paintAll();
@@ -417,8 +436,10 @@
     else if (footer && footer.parentNode) mount('drawer', function (w) { footer.parentNode.insertBefore(w, footer); });
   }
 
+  function isCartPage() { return /\/cart\/?$/.test(window.location.pathname); }
+
   function placeCartPage() {
-    if (!cfg.showCartPage || !/\/cart\/?$/.test(window.location.pathname)) return;
+    if (!cfg.showCartPage || !isCartPage()) return;
     if (document.querySelector('.boostify-up-slot')) return; // placed with the theme editor
     if (instances.some(function (i) { return i.kind === 'cart' && document.body.contains(i.wrap); })) return;
     var skip = 'cart-notification, #cart-notification, ' + DRAWER_SEL + ', header, [role="dialog"]';
@@ -440,14 +461,25 @@
     placeCartPage();
   }
 
+  // Only needed while something may have to be (re)placed: the theme re-renders its drawer and
+  // cart page, and the block's slot can arrive with re-rendered drawer markup
+  function needsWatching() {
+    return !!(cfg.showDrawer || (cfg.showCartPage && isCartPage()) || document.querySelector('.boostify-up-slot'));
+  }
+
+  var mo = null;
   function watchDom() {
-    if (!window.MutationObserver) return;
+    if (mo || !window.MutationObserver || !needsWatching()) return;
     var queued = false;
-    new MutationObserver(function () {
+    mo = new MutationObserver(function () {
       if (queued) return;
       queued = true;
-      setTimeout(function () { queued = false; ensurePlaced(); }, 200);
-    }).observe(document.body, { childList: true, subtree: true });
+      // At most every 200ms, and the placement (it reads layout) runs at frame time
+      setTimeout(function () {
+        window.requestAnimationFrame(function () { queued = false; ensurePlaced(); });
+      }, 200);
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
   }
 
   function init() {
@@ -455,12 +487,16 @@
     ensurePlaced();
     watchNetwork();
     watchDom();
-    refresh();
+    // An empty cart shows nothing: skip the cart and product lookups until something is added
+    // (the cart events above still refresh)
+    if (startCount === 0) state.count = 0;
+    else refresh();
   }
 
-  window.__boostifyUP = function () { if (cfg) ensurePlaced(); else init(); };
+  function again() { ensurePlaced(); watchDom(); }
+  window.__boostifyUP = function () { if (cfg) again(); else init(); };
   init();
 
   // Theme editor re-renders sections live; pick up newly added blocks.
-  document.addEventListener('shopify:section:load', function () { if (cfg) ensurePlaced(); else init(); });
+  document.addEventListener('shopify:section:load', function () { if (cfg) again(); else init(); });
 })();

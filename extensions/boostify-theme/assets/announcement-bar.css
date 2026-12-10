@@ -10,7 +10,6 @@
 
 .boostify-ab {
   --bab-bg: #111111;
-  --bab-from: #111111;
   --bab-text: #ffffff;
   --bab-accent: #ffd24a;
   --bab-btn-bg: #ffffff;
@@ -39,7 +38,6 @@
   letter-spacing: var(--bab-space);
   line-height: 1.35;
 }
-.boostify-ab[hidden],
 .boostify-ab-wrap[hidden] { display: none; }
 .boostify-ab--border { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); }
 .boostify-ab--shadow { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); }

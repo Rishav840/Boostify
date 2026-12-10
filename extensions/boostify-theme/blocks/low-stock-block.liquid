@@ -1,0 +1,21 @@
+{%- assign cfg = app.metafields.boostify.low_stock.value -%}
+{%- if cfg != blank and cfg.enabled == true and product != blank -%}
+  <div class="boostify-ls-slot" {{ block.shopify_attributes }}>
+    {% render 'boostify-low-stock', cfg: cfg, product: product, auto: false %}
+  </div>
+  {{ 'low-stock.css' | asset_url | stylesheet_tag }}
+  <script src="{{ 'low-stock.js' | asset_url }}" defer></script>
+{%- elsif request.design_mode -%}
+  <div {{ block.shopify_attributes }} style="padding:12px;text-align:center;font-size:14px;">
+    Turn on the Low Stock Alert in the Boostify app first.
+  </div>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Boostify Low Stock Alert",
+  "target": "section",
+  "enabled_on": { "templates": ["product"] },
+  "settings": []
+}
+{% endschema %}

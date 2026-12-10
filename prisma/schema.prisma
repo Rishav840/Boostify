@@ -10,7 +10,9 @@ generator client {
 // See https://www.prisma.io/docs/orm/reference/prisma-schema-reference#string for more information
 datasource db {
   provider = "sqlite"
-  url      = "file:dev.sqlite"
+  // Local development: file:dev.sqlite (set in .env). On a server: a file on a persistent disk,
+  // e.g. file:/data/boostify.sqlite, so sessions survive redeploys.
+  url      = env("DATABASE_URL")
 }
 
 model Session {

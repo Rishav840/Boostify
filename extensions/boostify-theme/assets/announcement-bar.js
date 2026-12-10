@@ -24,23 +24,20 @@
     return n;
   }
 
+  var page = ''; // Shopify's page type (index, product, ...), read once with the config
   function readConfig() {
     var node = document.querySelector('script[data-boostify-config]');
     if (!node) return null;
+    page = node.getAttribute('data-page') || '';
     try {
       var cfg = JSON.parse(node.textContent);
       return cfg && Array.isArray(cfg.bars) ? cfg : null;
     } catch (e) { return null; }
   }
 
-  function pageType() {
-    var node = document.querySelector('script[data-boostify-config]');
-    return (node && node.getAttribute('data-page')) || '';
-  }
-
   function isVisible(bar) {
     if (!bar.enabled || !bar.messages || !bar.messages.length) return false;
-    if (bar.showOn === 'home' && pageType() !== 'index') return false;
+    if (bar.showOn === 'home' && page !== 'index') return false;
     // Saved as exact moments in the store's time zone; older saves fall back to the visitor's clock
     var now = Date.now();
     var sd = parseDate(bar.start), ed = parseDate(bar.end);
@@ -133,7 +130,6 @@
 
     var s = root.style;
     s.setProperty('--bab-bg', background(bar));
-    s.setProperty('--bab-from', hex(bar.bgFrom, '#111111'));
     s.setProperty('--bab-text', hex(bar.textColor, '#ffffff'));
     s.setProperty('--bab-accent', hex(bar.accentColor, '#ffd24a'));
     s.setProperty('--bab-btn-bg', hex(bar.btnBg, '#ffffff'));
@@ -197,8 +193,12 @@
       var stop = function () { if (timer) { clearInterval(timer); timer = null; } };
       var start = function () {
         stop();
-        // No work while the tab is in the background
-        if (canRotate) timer = setInterval(function () { if (!document.hidden) show(i + 1, 1, false); }, num(bar.interval, 4) * 1000);
+        // No work while the tab is in the background; stops for good once the bar is gone
+        // (e.g. the theme editor re-rendered its section)
+        if (canRotate) timer = setInterval(function () {
+          if (root.isConnected === false) { stop(); return; }
+          if (!document.hidden) show(i + 1, 1, false);
+        }, num(bar.interval, 4) * 1000);
       };
 
       if (multi && bar.arrows) {

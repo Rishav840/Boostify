@@ -1,3 +1,21 @@
+# Build output and dependencies are recreated inside the image
 .cache
 build
 node_modules
+extensions/*/node_modules
+extensions/*/dist
+extensions/*/generated
+.react-router
+
+# Never ship local secrets, the dev database (it holds shop access tokens) or tooling state
+.env
+.env.*
+prisma/*.sqlite
+prisma/*.sqlite-journal
+.shopify
+.git
+.vscode
+.cursor
+.gemini
+.mcp.json
+*.log

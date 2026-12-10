@@ -1,0 +1,59 @@
+/* Boostify Low Stock Alert. Also used by the dashboard preview (synced to app/low-stock.generated.css). */
+.boostify-ls {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 10px 12px;
+  color: var(--ls-text);
+  background: var(--ls-bg);
+  border-radius: var(--ls-radius);
+  font-family: var(--ls-font);
+  font-size: var(--ls-size);
+  font-weight: var(--ls-weight);
+  line-height: 1.35;
+}
+.boostify-ls[hidden] { display: none; }
+.boostify-ls--border { border: 1px solid color-mix(in srgb, var(--ls-text) 25%, transparent); }
+.boostify-ls__line { display: flex; align-items: center; gap: 8px; margin: 0; }
+.boostify-ls__icon { flex: none; font-size: 1.1em; line-height: 1; }
+.boostify-ls__test {
+  align-self: flex-start;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #4a4a4a;
+  background: #ececec;
+  border-radius: 4px;
+}
+.boostify-ls__track {
+  height: 6px;
+  overflow: hidden;
+  background: var(--ls-track);
+  border-radius: 999px;
+}
+.boostify-ls__fill {
+  height: 100%;
+  width: 0;
+  background: var(--ls-bar);
+  border-radius: inherit;
+  transition: width 0.4s ease;
+}
+/* Animation: slow on purpose (one cycle per 1.2s, far below the 3 flashes a second that can
+   trigger seizures), and off for visitors who ask their device for reduced motion. */
+.boostify-ls--blink .boostify-ls__line { animation: boostify-ls-blink 1.2s ease-in-out infinite; }
+@keyframes boostify-ls-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+.boostify-ls--pulse { animation: boostify-ls-pulse 1.6s ease-out infinite; }
+@keyframes boostify-ls-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ls-bar) 55%, transparent); }
+  70%, 100% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--ls-bar) 0%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .boostify-ls__fill { transition: none; }
+  .boostify-ls--blink .boostify-ls__line,
+  .boostify-ls--pulse { animation: none; }
+}
