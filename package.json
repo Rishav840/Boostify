@@ -20,7 +20,8 @@
     "typecheck": "npm run typegen && tsc --noEmit",
     "test": "vitest run",
     "typegen": "react-router typegen && npm run typegen --workspace bundle-discount",
-    "pretest": "npm run typegen --workspace bundle-discount"
+    "pretest": "npm run typegen --workspace bundle-discount",
+    "prelint": "node scripts/sync-bar-css.mjs"
   },
   "type": "module",
   "engines": {
