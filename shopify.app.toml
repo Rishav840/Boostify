@@ -13,6 +13,12 @@ embedded = true
 # which need no access scope.
 scopes = "read_products,write_discounts"
 
+# Required for apps with a theme app extension: the outside servers the storefront code loads from
+# or sends requests to. Boostify's scripts only call the store itself (cart, products, search,
+# recommendations) and Shopify's CDN, so the list is empty.
+[network_access]
+allowed_sources = []
+
 [webhooks]
 api_version = "2026-07"
 
