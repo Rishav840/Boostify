@@ -1,0 +1,16 @@
+{
+  "cart": {
+    "lines": [
+      { "id": "gid://shopify/CartLine/1", "quantity": 2, "bundle": null, "merchandise": { "product": { "id": "gid://shopify/Product/101" } } },
+      { "id": "gid://shopify/CartLine/2", "quantity": 1, "bundle": null, "merchandise": { "product": { "id": "gid://shopify/Product/102" } } }
+    ]
+  },
+  "discount": {
+    "discountClasses": ["PRODUCT"],
+    "bundles": { "jsonValue": [[15, "Skin care duo", [101, 102]]] },
+    "bundles2": { "jsonValue": [] },
+    "bundles3": { "jsonValue": [] },
+    "bundles4": { "jsonValue": [] },
+    "smart": { "jsonValue": {} }
+  }
+}

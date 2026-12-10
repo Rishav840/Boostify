@@ -3,6 +3,8 @@
   if (!root || root.getAttribute('data-ready')) return;
   root.setAttribute('data-ready', '1');
 
+  var ROOT = (window.Shopify && window.Shopify.routes && window.Shopify.routes.root) || '/';
+
   var variants;
   try { variants = JSON.parse(document.getElementById('boostify-satc-variants').textContent); } catch (e) { return; }
   var byId = {};
@@ -16,6 +18,8 @@
   var priceEl = root.querySelector('.boostify-satc__now');
   var compareEl = root.querySelector('.boostify-satc__compare');
   var imgEl = root.querySelector('.boostify-satc__img');
+  // For variants without their own image
+  var productImage = imgEl && (imgEl.getAttribute('data-product-src') || imgEl.getAttribute('src'));
 
   var devices = root.getAttribute('data-devices');
   var appear = root.getAttribute('data-appear');
@@ -40,7 +44,10 @@
       compareEl.textContent = v.compare || '';
       compareEl.hidden = !v.compare;
     }
-    if (imgEl && v.image) imgEl.src = v.image;
+    if (imgEl) {
+      var src = v.image || productImage;
+      if (src && imgEl.getAttribute('src') !== src) imgEl.src = src;
+    }
     if (!busy) {
       btn.disabled = !v.available;
       btn.textContent = v.available ? buttonText : soldOutText;
@@ -59,8 +66,7 @@
 
   // Best effort: refresh the cart count in the header for themes that expose the section
   function refreshCartBubble() {
-    var root_ = (window.Shopify && window.Shopify.routes && window.Shopify.routes.root) || '/';
-    fetch(root_ + '?sections=cart-icon-bubble')
+    fetch(ROOT + '?sections=cart-icon-bubble')
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (data) {
         if (!data || !data['cart-icon-bubble']) return;
@@ -91,7 +97,7 @@
     function settle(fn) {
       setTimeout(function () { loading(false); fn(); }, Math.max(0, MIN_LOADING - (Date.now() - started)));
     }
-    fetch((window.Shopify && window.Shopify.routes ? window.Shopify.routes.root : '/') + 'cart/add.js', {
+    fetch(ROOT + 'cart/add.js', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ items: [{ id: v.id, quantity: quantity() }] })
@@ -104,8 +110,8 @@
         }
         document.dispatchEvent(new CustomEvent('boostify:cart-add', { detail: res.d }));
         // Going to another page: keep spinning until it loads
-        if (afterAdd === 'cart') { window.location.href = '/cart'; return; }
-        if (afterAdd === 'checkout') { window.location.href = '/checkout'; return; }
+        if (afterAdd === 'cart') { window.location.href = ROOT + 'cart'; return; }
+        if (afterAdd === 'checkout') { window.location.href = ROOT + 'checkout'; return; }
         refreshCartBubble();
         settle(function () { flash(addedText, 1800); });
       })
@@ -145,10 +151,20 @@
   mq.addEventListener ? mq.addEventListener('change', function () { applyCompact(); update(); }) : mq.addListener(function () { applyCompact(); update(); });
 
   // Show once the theme's own Add to Cart button has scrolled out of view
+  // (the main product form: not a cart drawer, quick-add modal, recommendation card or dialog)
   function findNativeButton() {
-    return document.querySelector(
+    var skip = 'cart-drawer, .cart-drawer, #CartDrawer, quick-add-modal, [id*="QuickAdd"], product-recommendations, .product-recommendations, .card, .boostify-satc, [role="dialog"], dialog';
+    var list = document.querySelectorAll(
       'form[action*="/cart/add"] [type="submit"], form[action*="/cart/add"] button[name="add"], product-form button[type="submit"]'
     );
+    for (var i = 0; i < list.length; i++) {
+      var b = list[i];
+      if (b.closest(skip)) continue;
+      var form = b.closest('form') || b.closest('product-form');
+      if (form && !form.getClientRects().length) continue;
+      return b;
+    }
+    return null;
   }
 
   applyCompact();
@@ -168,7 +184,9 @@
     } else {
       // No recognisable button: show after the visitor has scrolled a little
       window.addEventListener('scroll', function () {
-        pastButton = window.scrollY > 500;
+        var past = window.scrollY > 500;
+        if (past === pastButton) return;
+        pastButton = past;
         update();
       }, { passive: true });
     }

@@ -16,12 +16,15 @@
       var w = v[0].replace(/\B(?=(\d{3})+(?!\d))/g, thousands);
       return v[1] ? w + decimal + v[1] : w;
     }
-    return (format || '{{amount}}').replace(/\{\{\s*(\w+)\s*\}\}/, function (_, name) {
+    // Shown as plain text, so drop any HTML the store's money format carries
+    return (format || '{{amount}}').replace(/<[^>]*>/g, '').replace(/\{\{\s*(\w+)\s*\}\}/, function (_, name) {
       switch (name) {
         case 'amount_no_decimals': return n(Math.round(cents / 100) * 100, 0, ',', '.');
         case 'amount_with_comma_separator': return n(cents, 2, '.', ',');
         case 'amount_no_decimals_with_comma_separator': return n(Math.round(cents / 100) * 100, 0, '.', ',');
         case 'amount_with_apostrophe_separator': return n(cents, 2, "'", '.');
+        case 'amount_with_space_separator': return n(cents, 2, ' ', ',');
+        case 'amount_no_decimals_with_space_separator': return n(Math.round(cents / 100) * 100, 0, ' ', ',');
         default: return n(cents, 2, ',', '.');
       }
     });
@@ -63,9 +66,10 @@
 
   function recommendations(productId) {
     var base = ROOT + 'recommendations/products.json?limit=10&product_id=' + productId;
-    return getJson(base + '&intent=complementary').then(function (d) {
-      if (d && d.products && d.products.length) return d.products;
-      return getJson(base + '&intent=related').then(function (r) { return (r && r.products) || []; });
+    // Both at once: complementary ones (set up by the merchant) when there are any, else related
+    return Promise.all([getJson(base + '&intent=complementary'), getJson(base + '&intent=related')]).then(function (r) {
+      if (r[0] && r[0].products && r[0].products.length) return r[0].products;
+      return (r[1] && r[1].products) || [];
     });
   }
 
@@ -141,6 +145,10 @@
   }
 
   function smartMin(box) { return Math.max(2, Math.min(5, Number(box.getAttribute('data-min')) || 2)); }
+  // Most products a customer may build a bundle of (the merchant's setting, never below the minimum)
+  function smartMax(box) {
+    return Math.max(smartMin(box), Math.min(MAX_ITEMS, Number(box.getAttribute('data-max')) || MAX_ITEMS));
+  }
 
   // Resolves true once the box holds a bundle that can reach the minimum. With the builder on, the
   // recommendations that don't fit go in a row of suggestions under the bundle.
@@ -148,7 +156,7 @@
     var own = Number(box.getAttribute('data-product-id'));
     var min = smartMin(box);
     var builder = box.getAttribute('data-builder') === '1';
-    var start = Math.min(MAX_ITEMS, Math.max(SMART_SIZE, min));
+    var start = Math.min(builder ? smartMax(box) : MAX_ITEMS, Math.max(SMART_SIZE, min));
     return recommendations(own).then(function (list) {
       var usable = [];
       list.forEach(function (p) {
@@ -178,7 +186,8 @@
       fillSmart(box).then(function (ok) {
         if (!ok) { box.parentNode && box.parentNode.removeChild(box); return; }
         box.removeAttribute('data-smart');
-        box.hidden = false;
+        // An automatic box only shows once placed next to the product form
+        if (box.getAttribute('data-placed') || box.closest('.boostify-bd-slot')) box.hidden = false;
         build(box);
       });
       return;
@@ -204,28 +213,35 @@
     var smart = box.getAttribute('data-bundle') === 'smart';
     var builder = smart && box.getAttribute('data-builder') === '1';
     var minItems = smart ? smartMin(box) : 0;
+    var maxItems = builder ? smartMax(box) : MAX_ITEMS;
     var hintText = box.getAttribute('data-hint') || '';
+    var fullText = (box.getAttribute('data-full-hint') || '').replace(/\{max\}/g, String(maxItems));
     var ownId = box.getAttribute('data-product-id');
     var showPlus = box.getAttribute('data-show-plus') === '1';
     var list = box.querySelector('.boostify-bd__items');
     var more = box.querySelector('.boostify-bd__more');
     var moreList = more && more.querySelector('.boostify-bd__more-list');
-    if (builder) checkboxes = false; // removing a product does the same job
+    if (builder) checkboxes = false; // the builder has its own tick boxes (unticking moves a product out)
     function money(c) { return formatMoney(c, format, shopper); }
 
-    var items = Array.prototype.map.call(box.querySelectorAll('.boostify-bd__item'), function (node) {
+    function makeItem(node) {
       var variants = [];
       try { variants = JSON.parse(node.querySelector('.boostify-bd__data').textContent); } catch (e) { /* keep empty */ }
+      var img = node.querySelector('img.boostify-bd__img');
       return {
         node: node,
+        id: node.getAttribute('data-product'),
         variants: variants,
         select: node.querySelector('.boostify-bd__variant'),
-        img: node.querySelector('img.boostify-bd__img'),
+        img: img,
+        imgSrc: img ? img.getAttribute('src') : '', // shown for variants without their own image
         now: node.querySelector('.boostify-bd__now'),
         compare: node.querySelector('.boostify-bd__compare'),
         inBundle: !node.closest('.boostify-bd__more')
       };
-    }).filter(function (it) { return it.variants.length; });
+    }
+    var items = Array.prototype.map.call(box.querySelectorAll('.boostify-bd__item'), makeItem)
+      .filter(function (it) { return it.variants.length; });
     function inBundle() { return items.filter(function (it) { return it.inBundle; }); }
 
     // A product was deleted or unpublished: a "bundle" of one isn't a bundle
@@ -233,7 +249,6 @@
 
     // Tick boxes: customers can leave products out (fixed markup, the name goes in as text)
     if (checkboxes) {
-      box.classList.add('boostify-bd--checks');
       items.forEach(function (it) {
         var label = document.createElement('label');
         label.className = 'boostify-bd__tick';
@@ -254,17 +269,23 @@
     }
     function picked() { return items.filter(function (it) { return it.inBundle && (!it.check || it.check.checked); }); }
 
-    // Build your own: x takes a product out, + Add puts a suggestion in (the page's own product stays)
+    // Build your own: unticking a product moves it to the suggestions, + Add puts a suggestion in,
+    // up to maxItems products (the page's own product always stays)
     function titleOf(it) {
       var t = it.node.querySelector('.boostify-bd__title');
       return t ? t.textContent : '';
     }
     function setToggle(it) {
       if (!it.toggle) return;
-      it.toggle.textContent = it.inBundle ? '×' : '+ Add';
-      it.toggle.className = 'boostify-bd__toggle ' + (it.inBundle ? 'boostify-bd__toggle--remove' : 'boostify-bd__toggle--add');
-      it.toggle.setAttribute('aria-label', (it.inBundle ? 'Remove ' : 'Add to bundle: ') + titleOf(it));
+      // In the bundle: a ticked box. In the suggestions: a + Add button.
+      it.tick.style.display = it.inBundle ? '' : 'none';
+      it.tickInput.checked = it.inBundle;
+      it.toggle.style.display = it.inBundle ? 'none' : '';
     }
+    var fullNote = null;
+    var rail = null, prevArrow = null, nextArrow = null;
+    var search = null;
+    function isFull() { return inBundle().length >= maxItems; }
     function layout() {
       Array.prototype.forEach.call(list.querySelectorAll('.boostify-bd__plus'), function (n) { n.parentNode.removeChild(n); });
       inBundle().forEach(function (it, n) {
@@ -274,30 +295,210 @@
           list.insertBefore(sign, it.node);
         }
       });
-      if (more) more.hidden = !items.some(function (it) { return !it.inBundle; });
-      var full = inBundle().length >= MAX_ITEMS;
+      var suggestions = items.some(function (it) { return !it.inBundle; });
+      // With search on, the section stays so customers can always look for more
+      if (more) more.hidden = !suggestions && !search;
+      if (rail) rail.hidden = !suggestions;
+      var full = isFull();
       items.forEach(function (it) { if (it.toggle && !it.inBundle) it.toggle.disabled = full; });
+      if (fullNote) fullNote.hidden = !(full && fullText);
+      if (search) search.refresh();
+      updateArrows();
     }
     function move(it, into) {
-      if (into && inBundle().length >= MAX_ITEMS) return;
+      if (into && isFull()) return;
       it.inBundle = into;
-      (into ? list : moreList).appendChild(it.node);
+      if (into) list.appendChild(it.node);
+      else moreList.insertBefore(it.node, moreList.firstChild); // back in view at the start of the row
       setToggle(it);
       layout();
       render();
       // keep keyboard users on a sensible control after the product moves
-      if (it.toggle) it.toggle.focus({ preventScroll: true });
+      (into ? it.tickInput : it.toggle).focus({ preventScroll: true });
     }
-    if (builder) {
-      box.classList.add('boostify-bd--builder');
-      items.forEach(function (it) {
-        if (it.node.getAttribute('data-product') === ownId) return;
-        it.toggle = el('button');
-        it.toggle.type = 'button';
-        setToggle(it);
-        it.toggle.addEventListener('click', function () { move(it, !it.inBundle); });
-        it.node.appendChild(it.toggle);
+
+    // Tick box in the bundle, + Add in the suggestions (the page's own product stays ticked)
+    function addControls(it) {
+      var own = it.id === ownId;
+      var label = el('label', 'boostify-bd__tick');
+      var input = el('input', 'boostify-bd__check');
+      input.type = 'checkbox';
+      input.checked = true;
+      input.setAttribute('aria-label', (own ? '' : 'Keep in bundle: ') + titleOf(it));
+      label.appendChild(input);
+      it.node.insertBefore(label, it.node.firstChild);
+      it.tick = label;
+      it.tickInput = input;
+      if (own) { input.disabled = true; return; }
+      input.addEventListener('change', function () { if (!input.checked) move(it, false); });
+      it.toggle = el('button', 'boostify-bd__toggle boostify-bd__toggle--add', '+ Add');
+      it.toggle.type = 'button';
+      it.toggle.setAttribute('aria-label', 'Add to bundle: ' + titleOf(it));
+      it.toggle.addEventListener('click', function () { move(it, true); });
+      it.node.appendChild(it.toggle);
+      setToggle(it);
+    }
+
+    // ‹ › arrows to scroll the suggestions row (it also scrolls by swipe / trackpad)
+    function updateArrows() {
+      if (!prevArrow) return;
+      var max = moreList.scrollWidth - moreList.clientWidth;
+      prevArrow.hidden = moreList.scrollLeft <= 2;
+      nextArrow.hidden = moreList.scrollLeft >= max - 2;
+    }
+    function arrow(dir) {
+      var b = el('button', 'boostify-bd__arrow boostify-bd__arrow--' + (dir < 0 ? 'prev' : 'next'), dir < 0 ? '‹' : '›');
+      b.type = 'button';
+      b.setAttribute('aria-label', dir < 0 ? 'Previous products' : 'More products');
+      b.addEventListener('click', function () {
+        moreList.scrollBy({ left: dir * Math.max(120, moreList.clientWidth * 0.8), behavior: 'smooth' });
       });
+      return b;
+    }
+
+    // Search the whole store (Shopify's predictive search) and add any product to the bundle
+    function productSearch(placeholder) {
+      var wrap = el('div', 'boostify-bd__search');
+      var input = el('input', 'boostify-bd__search-input');
+      input.type = 'search';
+      input.placeholder = placeholder;
+      input.setAttribute('aria-label', placeholder);
+      input.autocomplete = 'off';
+      var results = el('div', 'boostify-bd__results');
+      results.hidden = true;
+      wrap.appendChild(input);
+      wrap.appendChild(results);
+      var timer = null, seq = 0, rows = [];
+
+      function itemFor(id) {
+        for (var i = 0; i < items.length; i++) if (items[i].id === String(id)) return items[i];
+        return null;
+      }
+      function setRow(row) {
+        var it = itemFor(row.id);
+        if (it && it.inBundle) { row.btn.textContent = 'In bundle ✓'; row.btn.disabled = true; return; }
+        if (row.soldOut) { row.btn.textContent = soldOutText; row.btn.disabled = true; return; }
+        row.btn.textContent = '+ Add';
+        row.btn.disabled = row.busy || isFull();
+      }
+      function show(list) {
+        results.textContent = '';
+        rows = [];
+        if (!list.length) {
+          results.appendChild(el('p', 'boostify-bd__results-empty', 'No products found'));
+        }
+        list.forEach(function (p) {
+          var row = { id: String(p.id), handle: p.handle, busy: false, soldOut: p.available === false };
+          var node = el('div', 'boostify-bd__result');
+          var src = imageUrl(p.image || (p.featured_image && p.featured_image.url));
+          var img;
+          if (src) {
+            img = el('img', 'boostify-bd__result-img');
+            img.src = src;
+            img.alt = '';
+            img.width = 40;
+            img.height = 40;
+            img.loading = 'lazy';
+          } else {
+            img = el('div', 'boostify-bd__result-img');
+          }
+          node.appendChild(img);
+          node.appendChild(el('span', 'boostify-bd__result-title', p.title || ''));
+          row.btn = el('button', 'boostify-bd__toggle boostify-bd__toggle--add');
+          row.btn.type = 'button';
+          row.btn.setAttribute('aria-label', 'Add to bundle: ' + (p.title || ''));
+          row.btn.addEventListener('click', function () { addFound(row); });
+          node.appendChild(row.btn);
+          results.appendChild(node);
+          rows.push(row);
+          setRow(row);
+        });
+        results.hidden = false;
+      }
+      function addFound(row) {
+        if (isFull()) return;
+        var have = itemFor(row.id);
+        if (have) { if (!have.inBundle) move(have, true); return; }
+        row.busy = true;
+        row.btn.textContent = '…';
+        row.btn.disabled = true;
+        getJson(ROOT + 'products/' + encodeURIComponent(row.handle) + '.js').then(function (p) {
+          row.busy = false;
+          if (!p || !(p.variants || []).some(function (v) { return v.available; })) {
+            row.soldOut = true;
+            setRow(row);
+            return;
+          }
+          if (itemFor(p.id)) { addFound(row); return; } // added meanwhile through another path
+          var it = makeItem(smartItem(p));
+          if (!it.variants.length) { row.soldOut = true; setRow(row); return; }
+          it.inBundle = false;
+          moreList.appendChild(it.node);
+          items.push(it);
+          addControls(it);
+          if (it.select) it.select.addEventListener('change', render);
+          move(it, true);
+          input.value = '';
+          results.hidden = true;
+          input.focus({ preventScroll: true });
+        });
+      }
+      function find(q) {
+        var mine = ++seq;
+        var url = ROOT + 'search/suggest.json?q=' + encodeURIComponent(q) +
+          '&resources[type]=product&resources[limit]=6&resources[options][unavailable_products]=last';
+        getJson(url).then(function (d) {
+          if (mine !== seq) return; // a newer search is on its way
+          var list = (d && d.resources && d.resources.results && d.resources.results.products) || [];
+          show(list.filter(function (p) { return p && p.handle && String(p.id) !== ownId; }));
+        });
+      }
+      input.addEventListener('input', function () {
+        clearTimeout(timer);
+        var q = input.value.trim();
+        if (q.length < 2) { seq++; results.hidden = true; return; }
+        timer = setTimeout(function () { find(q); }, 250);
+      });
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') { input.value = ''; seq++; results.hidden = true; }
+      });
+      wrap.refresh = function () { rows.forEach(setRow); };
+      return wrap;
+    }
+
+    if (builder) {
+      box.classList.add('boostify-bd--builder', 'boostify-bd--checks');
+      if (more) {
+        // title, [search], [full note], ‹ suggestions ›
+        var after = more.querySelector('.boostify-bd__more-title');
+        var anchor = after ? after.nextSibling : more.firstChild;
+        if (box.getAttribute('data-search') === '1') {
+          search = productSearch(box.getAttribute('data-search-text') || 'Search for any product');
+          more.insertBefore(search, anchor);
+        }
+        fullNote = el('p', 'boostify-bd__full', fullText);
+        fullNote.hidden = true;
+        more.insertBefore(fullNote, moreList);
+        rail = el('div', 'boostify-bd__rail');
+        more.insertBefore(rail, moreList);
+        prevArrow = arrow(-1);
+        nextArrow = arrow(1);
+        rail.appendChild(prevArrow);
+        rail.appendChild(moreList);
+        rail.appendChild(nextArrow);
+        moreList.addEventListener('scroll', updateArrows, { passive: true });
+        if (window.ResizeObserver) {
+          new ResizeObserver(updateArrows).observe(moreList);
+        } else {
+          var resizeQueued = false;
+          window.addEventListener('resize', function () {
+            if (resizeQueued) return;
+            resizeQueued = true;
+            window.requestAnimationFrame(function () { resizeQueued = false; updateArrows(); });
+          });
+        }
+      }
+      items.forEach(addControls);
       layout();
     } else if (smart) {
       layout(); // the "+" signs between the products the script added
@@ -342,7 +543,10 @@
           it.compare.hidden = !v.compare;
           it.compare.textContent = v.compare ? money(v.compare) : '';
         }
-        if (it.img && v.image) it.img.src = v.image;
+        if (it.img) {
+          var src = v.image || it.imgSrc;
+          if (src && it.img.getAttribute('src') !== src) it.img.src = src;
+        }
       });
       // The checkout discount needs the whole bundle (smart bundles: at least the minimum)
       var whole = smart ? chosenItems.length >= minItems : chosenItems.length === inBundle().length;

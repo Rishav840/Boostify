@@ -1,0 +1,14 @@
+{%- assign cfg = app.metafields.boostify.low_stock.value -%}
+{%- if request.page_type == 'product' and cfg != blank and cfg.enabled == true and product != blank -%}
+  {% render 'boostify-low-stock', cfg: cfg, product: product, auto: true %}
+  {{ 'low-stock.css' | asset_url | stylesheet_tag }}
+  <script src="{{ 'low-stock.js' | asset_url }}" defer></script>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Boostify Low Stock",
+  "target": "body",
+  "settings": []
+}
+{% endschema %}

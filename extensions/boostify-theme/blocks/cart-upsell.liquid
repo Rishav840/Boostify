@@ -3,6 +3,7 @@
   <script
     type="application/json"
     data-boostify-up
+    data-count="{{ cart.item_count }}"
     data-money-format="{{ shop.money_format | escape }}"
     data-shop-currency="{{ shop.currency }}"
   >{{ cfg | json | replace: '<', '\u003c' }}</script>

@@ -7,9 +7,9 @@ const files = [
   ["announcement-bar.css", "announcement-bar.generated.css"],
   ["sticky-cart.css", "sticky-cart.generated.css"],
   ["cart-progress.css", "cart-progress.generated.css"],
-  ["countdown.css", "countdown.generated.css"],
   ["bundle.css", "bundle.generated.css"],
   ["cart-upsell.css", "cart-upsell.generated.css"],
+  ["low-stock.css", "low-stock.generated.css"],
 ];
 for (const [from, to] of files) {
   copyFileSync(`extensions/boostify-theme/assets/${from}`, `app/${to}`);

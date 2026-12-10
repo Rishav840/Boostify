@@ -55,7 +55,7 @@
     class="boostify-bd{% if cfg.border %} boostify-bd--border{% endif %}{% if cfg.checkboxes %} boostify-bd--checks{% endif %}"
     data-bundle="{{ bundle_id | escape }}"
     data-percent="{{ percent }}"
-    {% if smart %}data-smart="1" data-product-id="{{ product.id }}" data-show-plus="{% if cfg.showPlus %}1{% endif %}" data-min="{{ cfg.smartMin | default: 3 }}"{% if cfg.smartBuilder %} data-builder="1" data-more-heading="{{ cfg.moreHeading | escape }}" data-hint="{{ cfg.builderHint | escape }}"{% endif %}{% endif %}
+    {% if smart %}data-smart="1" data-product-id="{{ product.id }}" data-show-plus="{% if cfg.showPlus %}1{% endif %}" data-min="{{ cfg.smartMin | default: 3 }}"{% if cfg.smartBuilder %} data-builder="1" data-max="{{ cfg.smartMax | default: 3 }}" data-more-heading="{{ cfg.moreHeading | escape }}" data-hint="{{ cfg.builderHint | escape }}" data-full-hint="{{ cfg.fullHint | escape }}"{% unless cfg.builderSearch == false %} data-search="1" data-search-text="{{ cfg.searchText | default: 'Search for any product' | escape }}"{% endunless %}{% endif %}{% endif %}
     data-auto="{% if auto %}1{% endif %}"
     data-position="{{ cfg.position | escape }}"
     data-after-add="{{ cfg.afterAdd | escape }}"

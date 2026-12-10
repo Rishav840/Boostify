@@ -4,7 +4,7 @@
   <script type="application/json" data-boostify-config data-page="{{ request.page_type }}">{{ cfg | json | replace: '<', '\u003c' }}</script>
   {{ 'announcement-bar.css' | asset_url | stylesheet_tag }}
   <script src="{{ 'announcement-bar.js' | asset_url }}" defer></script>
-{%- else -%}
+{%- elsif request.design_mode -%}
   <div {{ block.shopify_attributes }} style="padding:12px;text-align:center;font-size:14px;">
     Open the Boostify app and create a bar first.
   </div>

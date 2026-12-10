@@ -8,7 +8,7 @@
     serif: 'Georgia, "Times New Roman", serif',
     mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
   };
-  // One-colour line icons (same set as app/cartprogress.js). Only these fixed strings are ever
+  // One-colour line icons (same set as app/cartprogress.ts). Only these fixed strings are ever
   // inserted as markup; everything the merchant types is inserted as plain text.
   var ICONS = {
     truck: '<path d="M3 6h11v9H3z"/><path d="M14 9h4l3 3v3h-7"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>',
@@ -47,7 +47,7 @@
     return true;
   }
 
-  // ---------- maths (same as app/cartprogress.js) ----------
+  // ---------- maths (same as app/cartprogress.ts) ----------
   function formatMoney(cents, format) {
     if (shopperCurrency) {
       try {
@@ -59,12 +59,15 @@
       var w = v[0].replace(/\B(?=(\d{3})+(?!\d))/g, thousands);
       return v[1] ? w + decimal + v[1] : w;
     }
-    return (format || '{{amount}}').replace(/\{\{\s*(\w+)\s*\}\}/, function (_, name) {
+    // Shown as plain text, so drop any HTML the store's money format carries
+    return (format || '{{amount}}').replace(/<[^>]*>/g, '').replace(/\{\{\s*(\w+)\s*\}\}/, function (_, name) {
       switch (name) {
         case 'amount_no_decimals': return n(Math.round(cents / 100) * 100, 0, ',', '.');
         case 'amount_with_comma_separator': return n(cents, 2, '.', ',');
         case 'amount_no_decimals_with_comma_separator': return n(Math.round(cents / 100) * 100, 0, '.', ',');
         case 'amount_with_apostrophe_separator': return n(cents, 2, "'", '.');
+        case 'amount_with_space_separator': return n(cents, 2, ' ', ',');
+        case 'amount_no_decimals_with_space_separator': return n(Math.round(cents / 100) * 100, 0, ' ', ',');
         default: return n(cents, 2, ',', '.');
       }
     });
@@ -90,10 +93,7 @@
     if (!next) p = [{ t: cfg.allReachedText, b: false }];
     else if (total <= 0 && cfg.emptyText) p = parts(cfg.emptyText, next, next.cents);
     else p = parts(cfg.progressText, next, next.cents - total);
-    return {
-      goals: goals, pct: max > 0 ? Math.min(100, total / max * 100) : 0, reached: reached, next: next, max: max, parts: p,
-      message: p.map(function (x) { return x.t; }).join('')
-    };
+    return { goals: goals, pct: max > 0 ? Math.min(100, total / max * 100) : 0, reached: reached, next: next, max: max, parts: p };
   }
 
   // ---------- confetti: a party-popper burst, only inside the open cart drawer ----------
@@ -269,11 +269,12 @@
   }
 
   // Keep neighbouring reward names from running into each other on narrow screens/drawers
-  function fitLabels(inst) {
+  // c: the compute() result when the caller already has it
+  function fitLabels(inst, c) {
     if (!cfg.showMilestones || !cfg.showLabels) return;
     var w = inst.rail.clientWidth;
     if (!w) return;
-    var c = compute(state.total);
+    c = c || compute(state.total);
     var pos = c.goals.map(function (g) { return c.max > 0 ? Math.min(100, g.cents / c.max * 100) : 100; });
     var gap = w; // distance in px to the nearest neighbouring marker
     for (var i = 1; i < pos.length; i++) gap = Math.min(gap, (pos[i] - pos[i - 1]) * w / 100);
@@ -312,7 +313,7 @@
     });
     // Hide while the cart is empty, unless the merchant chose to show it
     inst.root.hidden = state.total <= 0 && !cfg.showEmpty;
-    fitLabels(inst);
+    fitLabels(inst, c);
   }
 
   function paintAll() {
@@ -394,15 +395,12 @@
     });
   }
 
-  function hasInstance(container, kind) {
-    return instances.some(function (i) { return i.kind === kind && container.contains(i.wrap); });
-  }
-
   // Best effort for common themes (Dawn and relatives); the block is the fallback.
   function placeDrawer() {
     if (!cfg.showDrawer) return;
     var drawer = document.querySelector('cart-drawer, #CartDrawer, .cart-drawer, [id*="cart-drawer"]');
-    if (!drawer || hasInstance(drawer, 'drawer')) return;
+    // Already has a bar of any kind (ours, or the block the merchant placed in it)
+    if (!drawer || drawer.querySelector('.boostify-cp')) return;
     var panel = drawer.querySelector('.drawer__inner, .cart-drawer__inner, [role="dialog"]') || drawer;
     var header = panel.querySelector('.drawer__header, .cart-drawer__header');
     mount('drawer', function (w) {
@@ -413,8 +411,11 @@
 
   function isShown(node) { return !!node && node.getClientRects().length > 0; }
 
+  function isCartPage() { return /\/cart\/?$/.test(window.location.pathname); }
+
   function placeCartPage() {
-    if (!cfg.showCartPage || !/\/cart\/?$/.test(window.location.pathname)) return;
+    if (!cfg.showCartPage || !isCartPage()) return;
+    if (document.querySelector('.boostify-cp-slot')) return; // placed with the theme editor
     if (instances.some(function (i) { return i.kind === 'cart' && document.body.contains(i.wrap) && isShown(i.wrap); })) return;
     // A bar placed earlier inside something the theme later hid (e.g. an empty cart's form) is moved
     instances = instances.filter(function (i) {
@@ -455,33 +456,42 @@
     placeCartPage();
   }
 
+  // Only needed while something may have to be (re)placed: the theme re-renders its drawer and
+  // cart page, and the block's slot can arrive with re-rendered drawer markup
+  function needsWatching() {
+    return !!(cfg.showDrawer || (cfg.showCartPage && isCartPage()) || document.querySelector('.boostify-cp-slot'));
+  }
+
   var mo = null;
   function watchDom() {
-    if (mo || !window.MutationObserver) return;
+    if (mo || !window.MutationObserver || !needsWatching()) return;
     var queued = false;
     mo = new MutationObserver(function () {
       if (queued) return;
       queued = true;
-      setTimeout(function () { queued = false; ensurePlaced(); }, 200);
+      // At most every 200ms, and the placement (it reads layout) runs at frame time
+      setTimeout(function () {
+        window.requestAnimationFrame(function () { queued = false; ensurePlaced(); });
+      }, 200);
     });
     mo.observe(document.body, { childList: true, subtree: true });
   }
 
   function init() {
     if (!readConfig()) return;
-    // First paint from the cart total the server rendered; refreshed straight after.
-    // The starting point is recorded so loading a page never triggers confetti.
+    // Painted from the cart total the server rendered (current; bfcache restores go through
+    // pageshow). The starting point is recorded so loading a page never triggers confetti.
     var t = Number(node.getAttribute('data-total'));
     if (isFinite(t)) { state.total = t; state.reached = compute(t).reached; }
     ensurePlaced();
     watchNetwork();
     watchDom();
-    refresh();
   }
 
-  window.__boostifyCP = function () { if (cfg || readConfig()) { ensurePlaced(); } else init(); };
+  function again() { ensurePlaced(); watchDom(); }
+  window.__boostifyCP = function () { if (cfg || readConfig()) again(); else init(); };
   init();
 
   // Theme editor re-renders sections live; pick up newly added blocks.
-  document.addEventListener('shopify:section:load', function () { if (cfg) ensurePlaced(); else init(); });
+  document.addEventListener('shopify:section:load', function () { if (cfg) again(); else init(); });
 })();

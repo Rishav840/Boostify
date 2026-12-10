@@ -1,0 +1,122 @@
+{%- comment -%}
+  Low Stock Alert for `product`: the real inventory of the selected variant, shown only at or
+  below the threshold. Variants that don't track inventory, or have more stock than the threshold,
+  get null, so the page never reveals stock levels the alert wouldn't show anyway.
+  With display "text" (no number) the page gets only true for low-stock variants, never the count,
+  and no stock bar, so the real inventory can't be read from the page.
+  A product can have its own rule in cfg.products (same merge as settingsFor in app/lowstock.ts):
+  off, or its own threshold, number on/off and message. With cfg.scope "chosen", only products
+  with a rule show the alert.
+  Params: cfg (app.metafields.boostify.low_stock.value), product, auto (true = placed by the script)
+{%- endcomment -%}
+{%- liquid
+  assign rule = blank
+  for r in cfg.products
+    if r.id == product.id
+      assign rule = r
+      break
+    endif
+  endfor
+
+  assign show = true
+  if cfg.scope == 'chosen' and rule == blank
+    assign show = false
+  endif
+  if rule != blank and rule.show == false
+    assign show = false
+  endif
+
+  assign threshold = cfg.threshold | plus: 0
+  assign display = cfg.display
+  assign message = cfg.message
+  assign text_message = cfg.textMessage
+  if rule != blank
+    assign rule_threshold = rule.threshold | plus: 0
+    if rule_threshold > 0
+      assign threshold = rule_threshold
+    endif
+    if rule.display == 'count' or rule.display == 'text'
+      assign display = rule.display
+    endif
+    if rule.message != blank
+      assign message = rule.message
+    endif
+    if rule.textMessage != blank
+      assign text_message = rule.textMessage
+    endif
+  endif
+
+  assign current = product.selected_or_first_available_variant
+  comment
+    Test stock: only inside the theme editor, so the merchant can check the look. Never on the live
+    storefront, where shoppers always see the real inventory.
+  endcomment
+  assign test_stock = 0
+  if request.design_mode
+    assign test_stock = cfg.testStock | plus: 0
+  endif
+  case cfg.fontFamily
+    when 'serif'
+      assign font = 'Georgia, "Times New Roman", serif'
+    when 'mono'
+      assign font = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+    else
+      assign font = 'inherit'
+  endcase
+-%}
+{%- if show -%}
+<div
+  class="boostify-ls{% if cfg.border %} boostify-ls--border{% endif %}{% if cfg.animation == 'blink' or cfg.animation == 'pulse' %} boostify-ls--{{ cfg.animation }}{% endif %}"
+  data-auto="{% if auto %}1{% endif %}"
+  data-position="{{ cfg.position | escape }}"
+  data-threshold="{{ threshold }}"
+  data-display="{{ display | escape }}"
+  data-message="{{ message | escape }}"
+  data-last-one="{{ cfg.lastOneMessage | escape }}"
+  data-text-message="{{ text_message | escape }}"
+  role="status"
+  hidden
+  style="
+    --ls-bg: {{ cfg.bg | escape }};
+    --ls-text: {{ cfg.textColor | escape }};
+    --ls-bar: {{ cfg.barColor | escape }};
+    --ls-track: {{ cfg.trackColor | escape }};
+    --ls-radius: {{ cfg.radius | plus: 0 }}px;
+    --ls-size: {{ cfg.fontSize | plus: 0 }}px;
+    --ls-weight: {{ cfg.fontWeight | plus: 0 }};
+    --ls-font: {{ font }};
+  "
+>
+  <p class="boostify-ls__line">
+    {%- if cfg.icon != blank -%}<span class="boostify-ls__icon" aria-hidden="true">{{ cfg.icon | escape }}</span>{%- endif -%}
+    <span class="boostify-ls__text"></span>
+  </p>
+  {%- if test_stock > 0 -%}
+    <span class="boostify-ls__test">Test stock ({{ test_stock }}) - only shown in the theme editor</span>
+  {%- endif -%}
+  {%- if cfg.showBar and display != 'text' -%}
+    <div class="boostify-ls__track" aria-hidden="true"><div class="boostify-ls__fill"></div></div>
+  {%- endif -%}
+  <script type="application/json" class="boostify-ls__data">
+    {
+      "current": {{ current.id | json }},
+      "stock": {
+        {%- for v in product.variants -%}
+          {%- liquid
+            assign q = v.inventory_quantity | plus: 0
+            assign shown = false
+            if v.inventory_management == 'shopify' and q > 0 and q <= threshold
+              assign shown = true
+            endif
+            if test_stock > 0
+              assign q = test_stock
+              assign shown = true
+            endif
+          -%}
+          "{{ v.id }}": {% if shown %}{% if display == 'text' %}true{% else %}{{ q }}{% endif %}{% else %}null{% endif %}{% unless forloop.last %},{% endunless %}
+        {%- endfor -%}
+      }
+    }
+  </script>
+</div>
+{%- endif -%}

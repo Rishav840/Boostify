@@ -15,12 +15,16 @@ database.sqlite
 
 .env
 .env.*
+!.env.example
 
 
 
 
 
 /extensions/*/dist
+
+# Copies of the storefront CSS for the admin previews, made by scripts/sync-bar-css.mjs
+/app/*.generated.css
 
 # Ignore shopify files created during app dev
 .shopify/*
